@@ -17,10 +17,10 @@ Contraintes réseau importantes :
 - La **DB** est sur un réseau privé dédié `db_net` partagé **uniquement** avec l'API. `thread` et `sender` ne peuvent pas y accéder.
 - `thread` et `sender` communiquent avec l'API via le réseau interne `front_net`.
 
-## API — fonctionnement complet
+## API — fonctionnement
 
-L'API est développée en **Python** avec **FastAPI** (`api/main.py`). Elle expose une API JSON
-consommée par les services `thread` et `sender` (et jamais directement par le navigateur de l'utilisateur).
+L'API est en **Python** avec **FastAPI** (`api/main.py`). Elle expose une API JSON
+utilisée par les services `thread` et `sender` (pas directement par le navigateur de l'utilisateur).
 
 ### 1. Démarrage
 
