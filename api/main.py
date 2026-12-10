@@ -8,11 +8,6 @@ from pydantic import BaseModel, Field
 
 
 def get_db_config() -> dict:
-    """Lit la configuration de la base depuis les variables d'environnement.
-
-    Ces variables sont injectées par Docker Compose (ou un fichier .env).
-    On évite de hardcoder les identifiants dans le code.
-    """
     return {
         "host": os.getenv("DB_HOST", "db"),
         "port": int(os.getenv("DB_PORT", "5432")),
@@ -23,15 +18,10 @@ def get_db_config() -> dict:
 
 
 def get_connection():
-    """Ouvre une connexion PostgreSQL."""
     return psycopg.connect(**get_db_config(), row_factory=dict_row)
 
 
 def init_db() -> None:
-    """Crée la table des messages si elle n'existe pas encore.
-
-    Exécuté au démarrage de l'API pour que la base soit prête à l'emploi.
-    """
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -49,10 +39,8 @@ def init_db() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Code exécuté au démarrage du conteneur API
     init_db()
     yield
-    # (rien de particulier à faire à l'arrêt)
 
 
 app = FastAPI(
@@ -64,15 +52,11 @@ app = FastAPI(
 
 
 class MessageCreate(BaseModel):
-    """Corps attendu pour la création d'un message."""
-
-    author: str = Field(..., min_length=1, max_length=50, description="Pseudonyme de l'auteur")
-    content: str = Field(..., min_length=1, max_length=2000, description="Contenu du message")
+    author: str = Field(..., min_length=1, max_length=50)
+    content: str = Field(..., min_length=1, max_length=2000)
 
 
 class Message(BaseModel):
-    """Représentation d'un message renvoyé par l'API."""
-
     id: int
     author: str
     content: str
@@ -81,7 +65,6 @@ class Message(BaseModel):
 
 @app.get("/health")
 def health():
-    """Vérifie que l'API tourne et que la base est joignable."""
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -93,7 +76,6 @@ def health():
 
 @app.get("/messages", response_model=list[Message])
 def list_messages():
-    """Retourne la liste des messages, du plus récent au plus ancien."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -105,7 +87,6 @@ def list_messages():
             )
             rows = cur.fetchall()
 
-    # Conversion de la date en chaîne ISO pour un JSON propre/stable
     for row in rows:
         row["created_at"] = row["created_at"].isoformat()
     return rows
@@ -113,7 +94,6 @@ def list_messages():
 
 @app.post("/messages", response_model=Message, status_code=201)
 def create_message(payload: MessageCreate):
-    """Crée un nouveau message dans le forum."""
     author = payload.author.strip()
     content = payload.content.strip()
 
