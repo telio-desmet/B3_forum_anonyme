@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Environnement (secrets)
+.env
+
+# OS / éditeur
+.DS_Store
+*.swp
+.vscode/
+.idea/
