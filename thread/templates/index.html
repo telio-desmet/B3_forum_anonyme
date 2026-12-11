@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forum anonyme - Messages</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f6f7fb; color: #222; }
+    h1 { margin-bottom: 0.25rem; }
+    .meta { color: #666; margin-bottom: 1.5rem; }
+    .error { background: #ffe3e3; color: #a40000; padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .empty { background: #fff; padding: 1rem; border-radius: 6px; border: 1px solid #ddd; }
+    .message { background: #fff; padding: 1rem; border-radius: 6px; border: 1px solid #ddd; margin-bottom: 1rem; }
+    .message-header { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+    .author { font-weight: bold; }
+    .date { color: #666; font-size: 0.9rem; }
+    .content { white-space: pre-wrap; margin: 0; }
+    .topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    a { color: #0b57d0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>Forum anonyme</h1>
+    <a href="http://localhost:8080">Écrire un message</a>
+  </div>
+  <p class="meta">Fil des messages (du plus récent au plus ancien).</p>
+
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% endif %}
+
+  {% if messages %}
+    {% for message in messages %}
+      <article class="message">
+        <div class="message-header">
+          <span class="author">{{ message.author }}</span>
+          <span class="date">{{ message.created_at }}</span>
+        </div>
+        <p class="content">{{ message.content }}</p>
+      </article>
+    {% endfor %}
+  {% else %}
+    <div class="empty">Aucun message pour le moment.</div>
+  {% endif %}
+</body>
+</html>
