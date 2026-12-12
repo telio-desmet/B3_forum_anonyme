@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: forum-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - back_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./api
+    container_name: forum-api
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - front_net
+      - back_net
+
+  thread:
+    build: ./thread
+    container_name: forum-thread
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    networks:
+      - front_net
+
+  sender:
+    build: ./sender
+    container_name: forum-sender
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - "8080:8080"
+    networks:
+      - front_net
+
+networks:
+  front_net:
+    internal: true
+  back_net:
+    internal: true
+
+volumes:
+  db_data:
