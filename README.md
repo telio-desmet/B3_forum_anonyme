@@ -1,99 +1,76 @@
 # B3 Forum Anonyme
 
-Projet Docker (B3) : forum anonyme permettant de publier des messages sous pseudonyme.
-Aucun système de compte/connexion : l'utilisateur choisit un pseudonyme à chaque message.
+Projet Docker (B3) : forum anonyme où les utilisateurs publient des messages avec un pseudonyme (sans compte ni connexion).
 
-## Architecture (cible du projet)
+## Architecture
 
-Le projet est composé de 4 services orchestrés par Docker Compose :
+Le projet utilise Docker Compose avec 4 services :
 
-- **api** : API interne qui gère la création et la lecture des messages.
-- **db** : base PostgreSQL qui stocke les messages.
-- **thread** : service web (port 80) qui affiche les messages en consommant l'API.
-- **sender** : service web (port 8080) qui permet d'écrire un message en consommant l'API.
+- **db** : PostgreSQL, stocke les messages.
+- **api** : API FastAPI (Python), gère la création et la lecture des messages.
+- **thread** : interface web (port **80**) qui affiche les messages.
+- **sender** : interface web (port **8080**) qui permet d’envoyer un message.
 
-Contraintes réseau importantes :
-- L'**API** n'est **pas exposée** sur la machine hôte (aucun `ports:`). Elle est uniquement sur des réseaux Docker internes.
-- La **DB** est sur un réseau privé dédié `db_net` partagé **uniquement** avec l'API. `thread` et `sender` ne peuvent pas y accéder.
-- `thread` et `sender` communiquent avec l'API via le réseau interne `front_net`.
+Contraintes respectées :
+- `api` et `db` ne sont **pas exposés** à l’hôte (pas de `ports`).
+- `thread` et `sender` appellent l’API côté serveur sur le réseau Docker interne (`http://api:8000`).
+- `back_net` (interne) : réseau privé `api` <-> `db` uniquement.
+- `front_net` (interne) : réseau `api` <-> `thread` <-> `sender`.
+- Un volume `db_data` assure la persistance des messages.
 
-## API — fonctionnement
+```text
+Navigateur -> localhost:80   (thread) --\
+                                        -> api:8000 -> db:5432 -> volume db_data
+Navigateur -> localhost:8080 (sender) --/
+```
 
-L'API est en **Python** avec **FastAPI** (`api/main.py`). Elle expose une API JSON
-utilisée par les services `thread` et `sender` (pas directement par le navigateur de l'utilisateur).
+## API (FastAPI)
 
-### 1. Démarrage
-
-Au lancement du conteneur, la commande exécutée est :
+### Démarrage
+L’API démarre avec :
 
 ```bash
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-- `0.0.0.0` : l'API écoute sur toutes les interfaces du conteneur, ce qui permet aux autres
-  conteneurs du même réseau Docker de l'appeler (via `http://api:8000`).
-- `8000` : port d'écoute **interne** au réseau Docker (non publié sur l'hôte).
+Au démarrage (`lifespan`), elle :
+1. Lit la config DB depuis les variables d’environnement.
+2. Se connecte à PostgreSQL.
+3. Crée la table `messages` si elle n’existe pas (`CREATE TABLE IF NOT EXISTS`).
 
-FastAPI possède une phase de *lifespan* (démarrage) qui appelle `init_db()` :
+### Variables d’environnement
 
-1. L'API lit la configuration de la base dans les variables d'environnement.
-2. Elle ouvre une connexion PostgreSQL.
-3. Elle crée la table `messages` si elle n'existe pas encore (`CREATE TABLE IF NOT EXISTS`).
-4. L'API est prête à recevoir des requêtes.
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `DB_HOST` | Hôte DB (nom du service Docker) | `db` |
+| `DB_PORT` | Port PostgreSQL | `5432` |
+| `DB_NAME` | Nom de la base | `forum` |
+| `DB_USER` | Utilisateur | `forum` |
+| `DB_PASSWORD` | Mot de passe | `forum` |
 
-Cela permet d'initialiser automatiquement la base au premier démarrage (et de ne rien casser
-aux démarrages suivants).
-
-### 2. Connexion à la base de données
-
-La connexion PostgreSQL est configurée via des variables d'environnement (injectées par Docker
-Compose) :
-
-| Variable       | Rôle                                      | Valeur par défaut |
-|----------------|-------------------------------------------|-------------------|
-| `DB_HOST`      | Hôte de la base (nom du service Docker)   | `db`              |
-| `DB_PORT`      | Port PostgreSQL                            | `5432`            |
-| `DB_NAME`      | Nom de la base                            | `forum`           |
-| `DB_USER`      | Utilisateur PostgreSQL                     | `forum`           |
-| `DB_PASSWORD`  | Mot de passe PostgreSQL                    | `forum`           |
-
-En Docker Compose, `DB_HOST=db` fonctionne car Docker fournit une résolution DNS interne :
-le nom du service `db` correspond à l'adresse du conteneur PostgreSQL sur le réseau `back_net`.
-
-> Les identifiants ne sont pas écrits en dur dans le code : ils sont fournis par l'environnement.
-
-### 3. Modèle de données
+### Données
 
 Table `messages` :
 
-| Colonne      | Type           | Détail                                      |
-|--------------|----------------|---------------------------------------------|
-| `id`         | `SERIAL`       | Identifiant unique auto-incrémenté (clé primaire) |
-| `author`     | `VARCHAR(50)`  | Pseudonyme de l'auteur (obligatoire)        |
-| `content`    | `TEXT`         | Contenu du message (obligatoire)            |
-| `created_at` | `TIMESTAMPTZ`  | Date/heure de création (défaut : `NOW()`)   |
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | SERIAL | Identifiant unique |
+| `author` | VARCHAR(50) | Pseudonyme |
+| `content` | TEXT | Message |
+| `created_at` | TIMESTAMPTZ | Date de création |
 
-### 4. Endpoints
+### Endpoints
 
 #### `GET /health`
-Vérifie que l'API fonctionne et que la base est joignable.
+Vérifie que l’API et la DB répondent.
 
-- **Réponse 200** :
 ```json
-{
-  "status": "ok",
-  "database": "ok"
-}
+{ "status": "ok", "database": "ok" }
 ```
-- **Réponse 503** : la base est indisponible (détail dans `detail`).
-
-Utilité : permet de diagnostiquer l'état du service (et peut servir de healthcheck).
 
 #### `GET /messages`
-Retourne la liste des messages du forum, du **plus récent au plus ancien**.
+Retourne les messages du plus récent au plus ancien.
 
-- **Requête** : aucune donnée attendue.
-- **Réponse 200** (exemple) :
 ```json
 [
   {
@@ -101,122 +78,66 @@ Retourne la liste des messages du forum, du **plus récent au plus ancien**.
     "author": "alice",
     "content": "Bonjour le forum !",
     "created_at": "2026-04-10T12:34:56.789000+00:00"
-  },
-  {
-    "id": 1,
-    "author": "bob",
-    "content": "Premier message",
-    "created_at": "2026-04-10T12:30:00.000000+00:00"
   }
 ]
 ```
 
-Ce que fait l'API :
-1. Ouvre une connexion à la base.
-2. Exécute `SELECT id, author, content, created_at FROM messages ORDER BY created_at DESC, id DESC`.
-3. Convertit les dates en ISO 8601 (format JSON standard).
-4. Renvoie la liste.
-
 #### `POST /messages`
-Crée un nouveau message.
+Crée un message.
 
-- **Requête** (JSON) :
+Requête :
 ```json
-{
-  "author": "alice",
-  "content": "Bonjour le forum !"
-}
+{ "author": "alice", "content": "Bonjour le forum !" }
 ```
 
-- **Règles de validation** :
-  - `author` : obligatoire, 1 à 50 caractères (espaces autour retirés).
-  - `content` : obligatoire, 1 à 2000 caractères (espaces autour retirés).
-  - un champ vide (ou composé d'espaces) est refusé.
+- `author` et `content` sont obligatoires (non vides, tailles limitées).
+- Réponse : `201` avec le message créé (`id`, `author`, `content`, `created_at`).
+- Erreur de validation : `422`.
+- L’insertion SQL est paramétrée (`%s`) pour éviter les injections SQL.
 
-- **Réponse 201** (message créé) :
-```json
-{
-  "id": 3,
-  "author": "alice",
-  "content": "Bonjour le forum !",
-  "created_at": "2026-04-10T12:40:00.000000+00:00"
-}
-```
+## Docker
 
-- **Réponse 422** : données invalides (champ manquant / trop long / vide).
+### Dockerfiles
+Chaque service développé (`api`, `thread`, `sender`) a son propre `Dockerfile` (image Python, installation des dépendances, lancement du serveur).
 
-Ce que fait l'API :
-1. Valide le corps JSON avec Pydantic (`MessageCreate`).
-2. Nettoie les champs (`strip`).
-3. Insère le message en base (`INSERT ... RETURNING ...`) avec des paramètres SQL (`%s`)
-   pour éviter les injections SQL.
-4. Valide la transaction (`commit`).
-5. Renvoie le message créé avec son `id` et sa date.
+### Docker Compose
+`docker-compose.yml` orchestre les 4 services :
+- `db` : image `postgres:16-alpine` + volume `db_data` + healthcheck.
+- `api` : build `./api`, connectée à `db` via `back_net`, exposée aux frontends via `front_net`.
+- `thread` : build `./thread`, port `80:80`.
+- `sender` : build `./sender`, port `8080:8080`.
 
-### 5. Résumé du flux (vue d'ensemble)
+## Lancement
 
-```text
-Sender/Thread  --(requête HTTP sur le réseau Docker front_net)-->  API (FastAPI, :8000)
-                                                                     |
-                                                                     | (SQL sur back_net)
-                                                                     v
-                                                                PostgreSQL (db:5432)
-                                                                     |
-                                                                     v
-                                                              volume db_data (persistance)
-```
-
-- L'utilisateur ne parle **jamais** directement à l'API.
-- `thread` appelle `GET /messages` pour afficher le forum.
-- `sender` appelle `POST /messages` pour publier un message.
-- L'API est la seule à accéder à la base.
-
-### 6. Fichiers de l'API
-
-```text
-api/
-├── Dockerfile         # recette de construction de l'image
-├── .dockerignore      # fichiers exclus du build Docker
-├── requirements.txt   # dépendances Python
-└── main.py            # code de l'API (endpoints + accès DB)
-```
-
-### 7. Dockerfile de l'API (explication)
-
-```dockerfile
-FROM python:3.12-slim          # image de base légère avec Python
-WORKDIR /app                   # dossier de travail dans le conteneur
-COPY requirements.txt .        # copie de la liste de dépendances
-RUN pip install --no-cache-dir -r requirements.txt  # installation des dépendances
-COPY main.py .                 # copie du code
-EXPOSE 8000                    # port interne (documentation)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-- `RUN` s'exécute à la **construction** de l'image.
-- `CMD` s'exécute au **démarrage** du conteneur.
-
-## Lancer le projet (quand le docker-compose sera en place)
+Créer un fichier `.env` à partir de l’exemple :
 
 ```bash
-# Construire les images et démarrer tous les services
+cp .env.example .env
+```
+
+Puis démarrer :
+
+```bash
 docker compose up --build
-
-# (ou en arrière-plan)
-docker compose up --build -d
 ```
 
-Services attendus :
-- Forum (lecture) : http://localhost
+Accès :
+- Forum : http://localhost
 - Envoi de message : http://localhost:8080
-- API : non exposée (accessible uniquement entre conteneurs)
-- DB : non exposée (accessible uniquement par l'API)
+- API / DB : non exposées depuis l’hôte
 
-Commandes utiles :
+## Commandes utiles
 
 ```bash
-docker compose ps                # état des conteneurs
-docker compose logs -f api       # logs de l'API
-docker compose down              # arrêt (conserve les données)
-docker compose down -v           # arrêt + suppression du volume (efface les messages)
+docker compose ps                # état des services / ports
+docker compose logs -f api       # logs API
+docker compose down              # arrêt (garde les données)
+docker compose down -v           # arrêt + suppression du volume
 ```
+
+## Vérifications
+
+- Les messages envoyés via Sender apparaissent dans Thread.
+- Après `docker compose down` puis `up`, les messages sont conservés (volume).
+- `docker network inspect <projet>_back_net` montre seulement `api` et `db`.
+- `docker network inspect <projet>_front_net` montre `api`, `thread`, `sender`.

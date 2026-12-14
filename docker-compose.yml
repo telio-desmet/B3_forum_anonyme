@@ -14,11 +14,13 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
 
   api:
     build: ./api
     container_name: forum-api
+    restart: on-failure
     environment:
       DB_HOST: db
       DB_PORT: 5432
