@@ -15,7 +15,7 @@ Contraintes respectées :
 - `api` et `db` ne sont **pas exposés** à l’hôte (pas de `ports`).
 - `thread` et `sender` appellent l’API côté serveur sur le réseau Docker interne (`http://api:8000`).
 - `back_net` (interne) : réseau privé `api` <-> `db` uniquement.
-- `front_net` (interne) : réseau `api` <-> `thread` <-> `sender`.
+- `front_net` : réseau `api` <-> `thread` <-> `sender` (les ports 80/8080 sont publiés pour l'accès utilisateur).
 - Un volume `db_data` assure la persistance des messages.
 
 ```text

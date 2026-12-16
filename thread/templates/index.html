@@ -5,43 +5,202 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Forum anonyme - Messages</title>
   <style>
-    body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f6f7fb; color: #222; }
-    h1 { margin-bottom: 0.25rem; }
-    .meta { color: #666; margin-bottom: 1.5rem; }
-    .error { background: #ffe3e3; color: #a40000; padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; }
-    .empty { background: #fff; padding: 1rem; border-radius: 6px; border: 1px solid #ddd; }
-    .message { background: #fff; padding: 1rem; border-radius: 6px; border: 1px solid #ddd; margin-bottom: 1rem; }
-    .message-header { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
-    .author { font-weight: bold; }
-    .date { color: #666; font-size: 0.9rem; }
-    .content { white-space: pre-wrap; margin: 0; }
-    .topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-    a { color: #0b57d0; }
+    :root {
+      --bg: #f6f5f2;
+      --surface: #fffdf9;
+      --surface-2: #f0eeea;
+      --text: #2c2c2c;
+      --muted: #666666;
+      --border: #d8d5cf;
+      --primary: #2f6f62;
+      --primary-hover: #25574d;
+      --danger-bg: #fbeaea;
+      --danger-text: #a33a3a;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      --radius: 10px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #1a1d1c;
+        --surface: #232726;
+        --surface-2: #2c3130;
+        --text: #e7e5e2;
+        --muted: #a8a8a3;
+        --border: #3a403e;
+        --primary: #7fb8a8;
+        --primary-hover: #9cccc0;
+        --danger-bg: #3a2323;
+        --danger-text: #f0b4b4;
+        --shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #1a1d1c;
+      --surface: #232726;
+      --surface-2: #2c3130;
+      --text: #e7e5e2;
+      --muted: #a8a8a3;
+      --border: #3a403e;
+      --primary: #7fb8a8;
+      --primary-hover: #9cccc0;
+      --danger-bg: #3a2323;
+      --danger-text: #f0b4b4;
+      --shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    .container { max-width: 900px; margin: 0 auto; padding: 36px 20px 48px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+    h1 { margin: 0; font-size: 2rem; font-family: Georgia, "Times New Roman", serif; font-weight: 700; }
+    .subtitle { margin: 8px 0 0; color: var(--muted); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      border: 1px solid var(--primary);
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+      white-space: nowrap;
+      font: inherit;
+    }
+    .btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-2); border-color: var(--muted); }
+    .actions-top { display: flex; gap: 10px; flex-wrap: wrap; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .error {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      padding: 14px 16px;
+      border-radius: 8px;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+    }
+    .empty { padding: 28px; color: var(--muted); text-align: center; }
+    .messages { display: grid; gap: 12px; }
+    .message {
+      padding: 18px 20px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      animation: fadeUp 0.35s ease both;
+    }
+    .message:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.07); }
+    .message-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: baseline;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .author { font-weight: 700; font-size: 1rem; }
+    .date { color: var(--muted); font-size: 0.88rem; }
+    .content { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .count { color: var(--muted); font-size: 0.95rem; margin-bottom: 14px; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 24px 16px 40px; }
+      h1 { font-size: 1.7rem; }
+      .btn { width: 100%; }
+      .actions-top { width: 100%; }
+    }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <h1>Forum anonyme</h1>
-    <a href="http://localhost:8080">Écrire un message</a>
-  </div>
-  <p class="meta">Fil des messages (du plus récent au plus ancien).</p>
+  <main class="container">
+    <div class="topbar">
+      <div>
+        <div class="badge">Forum anonyme</div>
+        <h1>Fil de discussion</h1>
+        <p class="subtitle">Les derniers messages publiés par la communauté.</p>
+      </div>
+      <div class="actions-top">
+        <button class="btn btn-secondary" id="themeToggle" type="button" onclick="toggleTheme()">Mode sombre</button>
+        <a class="btn" href="http://localhost:8080">Écrire un message</a>
+      </div>
+    </div>
 
-  {% if error %}
-    <div class="error">{{ error }}</div>
-  {% endif %}
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
 
-  {% if messages %}
-    {% for message in messages %}
-      <article class="message">
-        <div class="message-header">
-          <span class="author">{{ message.author }}</span>
-          <span class="date">{{ message.created_at }}</span>
-        </div>
-        <p class="content">{{ message.content }}</p>
-      </article>
-    {% endfor %}
-  {% else %}
-    <div class="empty">Aucun message pour le moment.</div>
-  {% endif %}
+    <p class="count">{{ messages|length }} message(s)</p>
+
+    {% if messages %}
+      <div class="messages">
+        {% for message in messages %}
+          <article class="panel message">
+            <div class="message-header">
+              <span class="author">{{ message.author }}</span>
+              <span class="date">{{ message.created_at }}</span>
+            </div>
+            <p class="content">{{ message.content }}</p>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="panel empty">Aucun message pour le moment. Sois le premier à en publier un.</div>
+    {% endif %}
+  </main>
+  <script>
+    const root = document.documentElement;
+    const saved = localStorage.getItem('theme');
+    if (saved) root.dataset.theme = saved;
+    function currentTheme() {
+      return root.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    }
+    function updateIcon() {
+      const btn = document.getElementById('themeToggle');
+      if (btn) btn.textContent = currentTheme() === 'dark' ? 'Mode clair' : 'Mode sombre';
+    }
+    function toggleTheme() {
+      const next = currentTheme() === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      localStorage.setItem('theme', next);
+      updateIcon();
+    }
+    updateIcon();
+  </script>
 </body>
 </html>

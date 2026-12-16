@@ -60,7 +60,6 @@ services:
 
 networks:
   front_net:
-    internal: true
   back_net:
     internal: true
 
