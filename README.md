@@ -24,6 +24,24 @@ Navigateur -> localhost:80   (thread) --\
 Navigateur -> localhost:8080 (sender) --/
 ```
 
+Schéma des flux :
+
+```mermaid
+flowchart TD
+    T["Thread (Flask)<br/>localhost:80 · lecture"] -->|"GET /messages"| API
+    S["Sender (Flask)<br/>localhost:8080 · envoi"] -->|"POST /messages"| API
+    API["API FastAPI<br/>api:8000 · front_net<br/>validation + requêtes SQL paramétrées"]
+    API -->|"SELECT / INSERT<br/>back_net (interne)"| DB["PostgreSQL<br/>db:5432<br/>table messages"]
+    DB -->|"persistance"| VOL[("volume db_data")]
+
+    classDef front fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e;
+    classDef api fill:#ede9fe,stroke:#7c3aed,color:#4c1d95;
+    classDef data fill:#dcfce7,stroke:#16a34a,color:#14532d;
+    class T,S front;
+    class API api;
+    class DB,VOL data;
+```
+
 ## API (FastAPI)
 
 ### Démarrage
